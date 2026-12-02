@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>轉乘規劃 · Transfer Clock</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./workbench.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <a href="https://peca-github-demo.peca12968.chatgpt.site/">返回作品集</a>
+      <h1>轉乘規劃</h1>
+      <p>查詢跨午夜班次，核對每段上下車時間與轉乘餘裕。</p>
+    </header>
+    <section class="panel" aria-labelledby="schedule-title">
+      <h2 id="schedule-title">選擇班表</h2>
+      <form id="examples">
+        <fieldset id="example-fields" class="grid examples" disabled>
+          <label>範例情境
+            <select id="scenario">
+              <option value="night">跨午夜換車</option>
+              <option value="delay">延誤與停駛</option>
+              <option value="platform">跨月台轉乘</option>
+              <option value="closure">月台通道關閉</option>
+              <option value="stepfree">已確認無階梯的班次</option>
+            </select>
+          </label>
+          <button>載入範例</button>
+        </fieldset>
+      </form>
+      <details>
+        <summary>匯入自己的班表</summary>
+        <form id="import">
+          <fieldset id="import-fields" class="grid" disabled>
+            <label>單一服務日 CSV <input id="schedule" type="file" accept=".csv,text/csv" required></label>
+            <label>班次異動 JSON（選填） <input id="updates" type="file" accept=".json,application/json"></label>
+            <label>定向轉乘規則 JSON（選填） <input id="transfers" type="file" accept=".json,application/json"></label>
+            <label>無階梯條件 JSON（選填） <input id="step-free" type="file" accept=".json,application/json"></label>
+            <button>套用班表</button>
+          </fieldset>
+          <p class="hint">可匯入已篩選單一服務日的 UTF-8 stop_times CSV 與配套 JSON。選取的檔案只在當前頁面處理。</p>
+        </form>
+      </details>
+      <p id="schedule-status" role="status">正在載入路線規劃程式…</p>
+    </section>
+    <section class="panel" aria-labelledby="query-title">
+      <h2 id="query-title">查詢條件</h2>
+      <form id="query">
+        <fieldset id="query-fields" class="grid" disabled>
+          <label>查詢方式
+            <select id="mode">
+              <option value="depart">最早能到</option>
+              <option value="arrive">最晚出發</option>
+              <option value="replan">下車後重規劃</option>
+            </select>
+          </label>
+          <label><span id="time-label">最早可出發時間</span>
+            <input id="time" value="23:49:00" maxlength="12" pattern="[0-9]+:[0-5][0-9]:[0-5][0-9]" aria-describedby="time-hint" required>
+          </label>
+          <label>起點站 <select id="origin" required></select></label>
+          <label>終點站 <select id="destination" required></select></label>
+          <label>同月台預設換車（秒） <input id="minimum" type="number" min="0" max="86400" step="1" value="120" required></label>
+          <label>每次轉乘額外緩衝（秒） <input id="buffer" type="number" min="0" max="86400" step="1" value="0" required></label>
+          <label>轉乘次數上限 <input id="limit" type="number" min="0" max="8" step="1" value="2" required></label>
+          <button>查詢班次</button>
+        </fieldset>
+        <p id="time-hint" class="hint">使用時:分:秒。凌晨 00:12 在前一天的班表寫作 24:12:00。</p>
+      </form>
+    </section>
+    <section aria-labelledby="results-title">
+      <div class="result-head">
+        <h2 id="results-title">可搭班次</h2>
+        <button id="download" type="button" disabled>下載 JSON</button>
+      </div>
+      <p id="result-status" role="status"></p>
+      <ol id="journeys" class="journeys"></ol>
+    </section>
+    <footer><a href="https://github.com/peca12968/transfer-clock#使用自己的時刻表">查看班表格式與 GitHub 原始碼</a></footer>
+  </main>
+</body>
+</html>

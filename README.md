@@ -2,6 +2,23 @@
 
 晚班結束後，23:49 從 Studio 出發，直達車隔日 00:31 到 Depot。若接受一次換車，留兩分鐘在 Market 轉乘可以提早 19 分鐘抵達。把轉乘時間加長到四分鐘，工具會列出另一班接駁車，以及仍然可搭的直達車。
 
+## 私人線上 Demo
+
+在[轉乘規劃網頁](https://peca-app-demos.peca12968.chatgpt.site/transfer-clock/) 可直接查詢跨午夜班次，切換最早到站、抵達期限與下車後重規劃。可用內建的延誤、月台關閉和無階梯範例，或匯入自己的單日班表 CSV 及配套 JSON。結果可下載成與 CLI 相同的 JSON。
+
+網頁以 [Pyodide](https://pyodide.org/en/stable/) 在獨立瀏覽器執行緒執行原本的 `router.py` 及 `service_updates.py`。檔案保留在當前頁面，查詢不需將資料送到伺服器。
+
+用 Node.js 24 或更新版本以及 Python 3.12，從專案根目錄執行：
+
+```sh
+npm --prefix web ci
+npm --prefix web run build
+npm --prefix web test
+python -m http.server 8000 --bind 127.0.0.1 --directory web/dist
+```
+
+開啟 `http://127.0.0.1:8000/`。測試會把 WebAssembly 計算結果與原生 Python CLI 逐筆比較。網頁支援站點查詢，可匯入 4 MiB 以內的 CSV 和每份 256 KiB 以內的 JSON。門到門步行、共享單車和離線地圖可使用下方的 CLI。
+
 ## 重現查詢
 
 使用 Python 3.12 標準函式庫，在專案根目錄執行。

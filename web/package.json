@@ -1,0 +1,12 @@
+{
+  "name": "transfer-clock-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test planner.test.mjs"
+  },
+  "dependencies": {
+    "pyodide": "314.0.8"
+  }
+}
