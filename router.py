@@ -188,7 +188,7 @@ def boarding_times(labels, outgoing, default):
     return ready
 
 
-def scan_labels(trips, starts, change_seconds, max_transfers, transfers, *, earlier=None):
+def scan_labels(trips, starts, change_seconds, max_transfers, transfers, *, earlier=None, transfer_first=False):
     previous = {stop: Label(time, None, None) for stop, time in starts.items()}
     best = dict(earlier or {})
     outgoing = defaultdict(dict)
@@ -196,7 +196,7 @@ def scan_labels(trips, starts, change_seconds, max_transfers, transfers, *, earl
         outgoing[from_stop][to_stop] = minimum
     for ride in range(max_transfers + 1):
         current = {}
-        ready = boarding_times(previous, outgoing, change_seconds) if ride else {
+        ready = boarding_times(previous, outgoing, change_seconds) if ride or transfer_first else {
             stop: (label.time, label) for stop, label in previous.items()
         }
         for trip, calls in trips.items():
@@ -219,13 +219,14 @@ def scan_labels(trips, starts, change_seconds, max_transfers, transfers, *, earl
         previous = current
 
 
-def earliest_labels(trips, origin, destination, start, change_seconds, max_transfers, transfers=None):
+def earliest_labels(trips, origin, destination, start, change_seconds, max_transfers, transfers=None, *, transfer_first=False):
     if origin == destination:
         return [Label(start, None, None)]
     # Returning to the origin can enable a walk available only between rides.
     earlier = {} if transfers else {origin: start}
     return [labels[destination] for labels in scan_labels(
-        trips, {origin: start}, change_seconds, max_transfers, transfers, earlier=earlier
+        trips, {origin: start}, change_seconds, max_transfers - int(transfer_first), transfers,
+        earlier=earlier, transfer_first=transfer_first
     ) if destination in labels]
 
 
@@ -238,18 +239,20 @@ def buffered_transfers(default, transfers, buffer):
             {pair: None if minimum is None else minimum + buffer for pair, minimum in transfers.items()})
 
 
+def connection_detail(origin, arrival, next_leg, transfers, change_seconds, transfer_buffer):
+    destination = next_leg.origin
+    pair = origin, destination
+    minimum = transfers.get(pair, change_seconds) if origin == destination else transfers[pair]
+    ready = arrival + minimum + transfer_buffer
+    return {"from_stop": origin, "to_stop": destination,
+            "arrival": clock(arrival), "ready": clock(ready), "departure": clock(next_leg.departure),
+            "minimum_seconds": minimum, "slack_seconds": next_leg.departure - ready,
+            **({"buffer_seconds": transfer_buffer} if transfer_buffer else {})}
+
+
 def connection_details(legs, transfers, change_seconds, transfer_buffer=0):
-    connections = []
-    for before, after in zip(legs, legs[1:]):
-        origin, destination = before.destination, after.origin
-        pair = origin, destination
-        minimum = transfers.get(pair, change_seconds) if origin == destination else transfers[pair]
-        ready = before.arrival + minimum + transfer_buffer
-        connections.append({"from_stop": origin, "to_stop": destination,
-                            "arrival": clock(before.arrival), "ready": clock(ready), "departure": clock(after.departure),
-                            "minimum_seconds": minimum, "slack_seconds": after.departure - ready,
-                            **({"buffer_seconds": transfer_buffer} if transfer_buffer else {})})
-    return connections
+    return [connection_detail(before.destination, before.arrival, after, transfers, change_seconds, transfer_buffer)
+            for before, after in zip(legs, legs[1:])]
 
 
 def reverse_timetable(trips, transfers, time):
@@ -261,9 +264,12 @@ def reverse_timetable(trips, transfers, time):
     return reversed_trips, reversed_transfers, horizon
 
 
-def plan(trips, origin, destination, start, change_seconds, max_transfers, *, arrive_by=False, transfer_buffer=0):
+def plan(trips, origin, destination, start, change_seconds, max_transfers, *, arrive_by=False, transfer_buffer=0,
+         after_alighting=False):
     if min(start, change_seconds, max_transfers) < 0:
         raise ValueError("time, transfer allowance and transfer limit must be nonnegative")
+    if arrive_by and after_alighting:
+        raise ValueError("after-alighting replanning requires a forward search")
     table = trips if isinstance(trips, Timetable) else timetable(trips)
     if origin not in table.stops or destination not in table.stops:
         raise ValueError("unknown origin or destination")
@@ -279,7 +285,9 @@ def plan(trips, origin, destination, start, change_seconds, max_transfers, *, ar
         origin, destination = destination, origin
         start = horizon - start
     results = []
-    for label in earliest_labels(trips, origin, destination, start, required, max_transfers, transfers):
+    labels = earliest_labels(trips, origin, destination, start, required, max_transfers, transfers,
+                             transfer_first=after_alighting)
+    for label in labels:
         legs = label.legs()
         if arrive_by:
             legs = [leg.reversed_at(horizon) for leg in reversed(legs)]
@@ -288,9 +296,12 @@ def plan(trips, origin, destination, start, change_seconds, max_transfers, *, ar
             times = {"departure": clock(departure), "arrival": clock(arrival)}
         else:
             times = {"arrival": clock(label.time)}
-        journey = {**times, "transfers": max(0, len(legs)-1), "legs": [leg.record() for leg in legs]}
-        if table.transfers is not None or transfer_buffer:
+        transfers_used = len(legs) if after_alighting else max(0, len(legs) - 1)
+        journey = {**times, "transfers": transfers_used, "legs": [leg.record() for leg in legs]}
+        if table.transfers is not None or transfer_buffer or after_alighting:
             journey["connections"] = connection_details(legs, rules, default_change, transfer_buffer)
+        if after_alighting and legs:
+            journey["initial_connection"] = connection_detail(origin, start, legs[0], rules, default_change, transfer_buffer)
         results.append(journey)
     return results
 
@@ -301,7 +312,9 @@ def main():
     parser.add_argument("origin")
     parser.add_argument("destination")
     parser.add_argument("time", help="earliest departure, or arrival deadline with --arrive-by")
-    parser.add_argument("--arrive-by", action="store_true", help="find the latest departures meeting the deadline")
+    direction = parser.add_mutually_exclusive_group()
+    direction.add_argument("--arrive-by", action="store_true", help="find the latest departures meeting the deadline")
+    direction.add_argument("--after-alighting", action="store_true", help="include the first transfer from the current stop")
     parser.add_argument("--service-updates", type=Path, help="apply delays and cancellations from a JSON file")
     parser.add_argument("--transfer-rules", type=Path, help="load directional connections and minimum transfer times")
     parser.add_argument("--step-free", type=Path, help="require confirmed step-free trips, stops and directional transfers")
@@ -313,7 +326,7 @@ def main():
         trips = timetable(read_calls(args.stop_times), args.service_updates, args.transfer_rules, step_free=args.step_free)
         journeys = plan(trips, args.origin, args.destination, seconds(args.time),
                         args.change_seconds, args.max_transfers, arrive_by=args.arrive_by,
-                        transfer_buffer=args.transfer_buffer_seconds)
+                        transfer_buffer=args.transfer_buffer_seconds, after_alighting=args.after_alighting)
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
     print(json.dumps({"journeys": journeys}, indent=2))

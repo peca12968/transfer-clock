@@ -58,6 +58,17 @@ python router.py examples/platform-night.csv Studio Depot 24:12:00 --arrive-by -
 
 規則檔每筆指定 `from_stop`、`to_stop` 和 `minimum_seconds`，秒數涵蓋下車到下一段可上車的完整路徑。兩個方向分別設定。同站預設使用 `--change-seconds`，也可各站覆寫。跨站換車需有對應規則，第一段上車與最後一段下車各自使用查詢指定站點。啟用規則時，每條行程另列出 `connections`，包含下車、步行完成、下一班發車時間與剩餘秒數。單車接駁及服務延誤可和規則一起使用。[規則範例](examples/platform-transfer.json) · [三種實際輸出](examples/platform-demo.json) · [正反查及單向驗證](test_connections.py)
 
+## 下車後重新找下一班
+
+使用 `--after-alighting`，把目前所在的下車月台當作起點，輸入從這裡開始重新步行的時間。工具會在第一段上車前就套用定向步行路徑、轉乘緩衝和無階梯限制，並繼續套用延誤、停駛與禁止上下車。若已經走到下一班的上車月台，可從該月台使用一般出發查詢。
+
+```sh
+python router.py examples/platform-night.csv Market Depot 24:03:00 --after-alighting --transfer-rules examples/platform-transfer.json
+python router.py examples/platform-night.csv Market Depot 24:03:01 --after-alighting --transfer-rules examples/platform-transfer.json
+```
+
+第一個查詢剛好趕上 24:05 的快車。把起算時間延後一秒，會改搭 24:09 的接駁車，24:23 到達 Depot。若步行完成時末班接駁也已離站，結果是空陣列。第一段換車計入 `--max-transfers`，其起點、步行完成時間、發車時間及剩餘秒數列在 `initial_connection`。之後的換車仍列在 `connections`。[命令輸出範例](examples/replan-demo.json) · [轉乘重規劃試玩（私人預覽）](https://peca-github-demo.peca12968.chatgpt.site/?demo=transferReplan#demos)
+
 ## 查詢已確認的無階梯行程
 
 ```sh
