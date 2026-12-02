@@ -140,6 +140,7 @@ function clearResults() {
   report = undefined;
   download.disabled = true;
   results.replaceChildren();
+  el("comparison").hidden = true;
 }
 
 function block(tag, text, className = "") {
@@ -173,6 +174,33 @@ function render(journeys) {
   }
 }
 
+function describeChoice(journey) {
+  if (!journey) return "沒有可搭班次";
+  const departure = journey.departure ?? journey.legs[0]?.departure ?? journey.arrival;
+  const trips = journey.legs.map(leg => leg.trip).join(" → ") || "起點與終點相同";
+  return departure + " 出發 → " + journey.arrival + " 到站｜" + trips;
+}
+
+function renderComparison({ comparison, journeys }) {
+  if (!comparison) return;
+  const original = comparison.original_journeys[comparison.original_best_index];
+  const updated = journeys[comparison.updated_best_index];
+  const delta = comparison.time_delta_seconds;
+  const objective = comparison.objective === "latest_departure" ? "最晚出發" : "最早到站";
+  let summary;
+  if (!original || !updated) {
+    summary = original ? "原班表有可搭班次，異動後這組條件無車可搭。"
+      : updated ? "原班表無車可搭，異動後找到可搭班次。" : "兩份班表在這組條件下都無車可搭。";
+  } else {
+    summary = delta === 0 ? objective + "時間相同。" :
+      objective + "時間" + (delta > 0 ? "延後 " : "提前 ") + Math.abs(delta) + " 秒。";
+  }
+  el("comparison-summary").textContent = summary;
+  el("original-choice").textContent = describeChoice(original);
+  el("updated-choice").textContent = describeChoice(updated);
+  el("comparison").hidden = false;
+}
+
 function number(id) {
   return el(id).valueAsNumber;
 }
@@ -181,7 +209,7 @@ async function runQuery() {
   const query = {
     origin: origins.value, destination: destinations.value,
     time: el("time").value, mode: mode.value,
-    minimum: number("minimum"), buffer: number("buffer"), limit: number("limit"),
+    minimum: number("minimum"), buffer: number("buffer"), limit: number("limit"), compare_updates: true,
   };
   busy(true);
   clearResults();
@@ -189,6 +217,7 @@ async function runQuery() {
   try {
     report = await call("plan", query);
     render(report.journeys);
+    renderComparison(report);
     message(resultStatus, report.journeys.length ? "找到 " + report.journeys.length + " 組可搭班次。" : "這組條件沒有可搭的班次。");
   } catch (error) {
     message(resultStatus, "查詢失敗。" + error.message, true);

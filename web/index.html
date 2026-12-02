@@ -75,6 +75,14 @@
         <button id="download" type="button" disabled>下載 JSON</button>
       </div>
       <p id="result-status" role="status"></p>
+      <section id="comparison" class="panel comparison" aria-labelledby="comparison-title" hidden>
+        <h3 id="comparison-title">班次異動前後</h3>
+        <p id="comparison-summary"></p>
+        <dl class="comparison-grid">
+          <div><dt>原班表</dt><dd id="original-choice"></dd></div>
+          <div><dt>套用班次異動後</dt><dd id="updated-choice"></dd></div>
+        </dl>
+      </section>
       <ol id="journeys" class="journeys"></ol>
     </section>
     <footer><a href="https://github.com/peca12968/transfer-clock#使用自己的時刻表">查看班表格式與 GitHub 原始碼</a></footer>

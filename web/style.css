@@ -33,3 +33,7 @@ summary { color: #1d557d; margin: .7rem 0; cursor: pointer; }
 .journey li { margin: .36rem 0; }
 .detail { margin: .35rem 0 0; }
 footer { margin-top: 1.2rem; }
+.comparison-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .62rem; margin: 0; }
+.comparison-grid div { border-top: 1px solid #c3d0dc; padding-top: .55rem; overflow-wrap: anywhere; }
+.comparison-grid dt { font-size: .86rem; font-weight: 650; }
+.comparison-grid dd { margin: .3rem 0 0; }
